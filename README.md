@@ -2,13 +2,14 @@
 
 This repository is a static GitHub Pages publication target for the **Test** and **Debug** bundles built from the `test` branch of [lampa-sync](https://github.com/twoulted5-netizen/lampa-sync).
 
-The source code and build workflows live in `lampa-sync`. This repository contains published artifacts only:
+The source code and build workflows live in `lampa-sync`. This repository contains a small landing page and published artifacts only:
 
+- `index.html`
 - `Lampa-Sync-test.js`
 - `Lampa-Sync-debug.js`
 - `.nojekyll`
 
-The source workflow updates only those files. Do not add application source code or run a second build here.
+The source workflow updates only the two JavaScript bundles and `.nojekyll`. Do not add application source code or run a second build here.
 
 ## GitHub Pages setup
 
