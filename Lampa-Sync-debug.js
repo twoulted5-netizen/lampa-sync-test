@@ -1,7 +1,7 @@
 /*
  * @name Lampa Sync Debug
  * @description Lampa client integration for Simkl AUTH V2, playback scrobbling and Watchlist synchronization.
- * @version 0.1.6-alpha.20
+ * @version 0.1.6-alpha.22
  */
 (() => {
   var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
@@ -101,7 +101,7 @@
   // package.json
   var package_default = {
     name: "lampa-sync",
-    version: "0.1.6-alpha.20",
+    version: "0.1.6-alpha.22",
     private: true,
     description: "Modular Lampa client with provider adapters and synchronization modules",
     type: "module",
@@ -3620,6 +3620,7 @@
       const state = getState();
       delete state.links[linked.key];
       saveState(state);
+      emitStatusChange(card, entry.status || null, target);
       return { state: "removed", card };
     }
     async function removeMissingLink(linkKeyValue) {
@@ -4532,6 +4533,8 @@
     let activeCardButton = null;
     let activeCardRevision = 0;
     let unsubscribeStatusChange = null;
+    const pendingStatusEvents = [];
+    const MAX_PENDING_STATUS_EVENTS = 32;
     function cardQueueKey(card) {
       var _a2;
       const ids = Object.keys((card == null ? void 0 : card.ids) || {}).sort().map((key) => key + "=" + String(card.ids[key])).join("|");
@@ -4590,10 +4593,45 @@
       }
       return activeCardButton.button;
     }
+    function rememberPendingStatus(change) {
+      if (!(change == null ? void 0 : change.card)) return;
+      const existing = pendingStatusEvents.findIndex((entry) => cardsMatch(entry.card, change.card));
+      const pending = {
+        card: change.card,
+        status: change.status || null,
+        collection: change.collection || null,
+        target: change.target || null
+      };
+      if (existing >= 0) pendingStatusEvents.splice(existing, 1, pending);
+      else pendingStatusEvents.push(pending);
+      while (pendingStatusEvents.length > MAX_PENDING_STATUS_EVENTS) pendingStatusEvents.shift();
+    }
+    function consumePendingStatus(card) {
+      const index = pendingStatusEvents.findIndex((entry) => cardsMatch(entry.card, card));
+      if (index < 0) return null;
+      return pendingStatusEvents.splice(index, 1)[0];
+    }
+    function applyPendingStatus(card, button) {
+      const change = consumePendingStatus(card);
+      if (!change) return false;
+      activeCardRevision += 1;
+      render(button, change.status, "ready");
+      log("info", "pending_card_status_applied", {
+        collection: change.collection || "",
+        status: change.status || null
+      });
+      return true;
+    }
     function onStatusChanged(change) {
-      if (!activeCardButton || !cardsMatch(activeCardButton.card, change == null ? void 0 : change.card)) return;
+      if (!activeCardButton || !cardsMatch(activeCardButton.card, change == null ? void 0 : change.card)) {
+        rememberPendingStatus(change);
+        return;
+      }
       const button = getCurrentActiveButton();
-      if (!(button == null ? void 0 : button.length)) return;
+      if (!(button == null ? void 0 : button.length)) {
+        rememberPendingStatus(change);
+        return;
+      }
       activeCardRevision += 1;
       render(button, change.status || null, "ready");
       log("info", "active_card_status_refreshed", {
@@ -5065,6 +5103,7 @@
           activeCardButton = { card, button: existingButton, body };
           activeCardRevision += 1;
           refreshButton(card, existingButton);
+          applyPendingStatus(card, existingButton);
           return;
         }
         const button = $(
@@ -5078,6 +5117,7 @@
         if (favoriteButton.length) favoriteButton.after(button);
         else actions.append(button);
         refreshButton(card, button);
+        applyPendingStatus(card, button);
       } catch (error) {
         log("warn", "button_install_failed", { message: String(error.message || error).slice(0, 180) });
       }
@@ -5112,6 +5152,7 @@
       unsubscribeStatusChange = null;
       activeCardButton = null;
       activeCardRevision += 1;
+      pendingStatusEvents.length = 0;
       removalQueue.length = 0;
       queuedRemovalKeys.clear();
     }
