@@ -1,7 +1,7 @@
 /*
  * @name Lampa Sync Test
  * @description Lampa client integration for Simkl AUTH V2, playback scrobbling and Watchlist synchronization.
- * @version 0.1.6-alpha.22
+ * @version 0.1.6-alpha.23
  */
 (() => {
   var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
@@ -101,7 +101,7 @@
   // package.json
   var package_default = {
     name: "lampa-sync",
-    version: "0.1.6-alpha.22",
+    version: "0.1.6-alpha.23",
     private: true,
     description: "Modular Lampa client with provider adapters and synchronization modules",
     type: "module",
@@ -3402,6 +3402,19 @@
       saveState(state);
       return true;
     }
+    function linkedCardForStatusChange(link) {
+      const card = {
+        id: link == null ? void 0 : link.lampa_id,
+        title: (link == null ? void 0 : link.title) || "",
+        year: (link == null ? void 0 : link.year) || null,
+        ids: { ...(link == null ? void 0 : link.ids) || {} }
+      };
+      const mediaFormat = (link == null ? void 0 : link.lampa_collection) === "shows" ? "tv" : (link == null ? void 0 : link.lampa_collection) === "movies" ? "movie" : "";
+      if (mediaFormat) card.media_type = mediaFormat;
+      const catalog = (link == null ? void 0 : link.catalog) || ((link == null ? void 0 : link.collection) === "anime" ? "anime" : (link == null ? void 0 : link.collection) || "unknown");
+      cardContext.remember(card, { catalog, mediaFormat: mediaFormat || "unknown" });
+      return card;
+    }
     function removeLink(target, card = null) {
       const state = getState();
       const key = linkKey(target);
@@ -3604,7 +3617,9 @@
         const state2 = getState();
         delete state2.links[linked.key];
         saveState(state2);
-        return { state: "already-absent" };
+        const changeCard = linkedCardForStatusChange(linked.link);
+        emitStatusChange(changeCard, entry.status || null, { ...target, card: changeCard });
+        return { state: "already-absent", card: changeCard };
       }
       markLocalMutation("remove", card);
       mutationDepth += 1;
@@ -3627,6 +3642,7 @@
       const state = getState();
       const link = state.links[linkKeyValue];
       if (!link) return { state: "already-unlinked" };
+      const changeCard = linkedCardForStatusChange(link);
       const target = {
         collection: link.collection,
         item: { ids: link.ids || {}, title: link.title || "", year: link.year || null, runtime: link.runtime || null },
@@ -3637,7 +3653,7 @@
           mediaFormat: link.lampa_collection === "shows" ? "tv" : "movie",
           catalog: link.catalog || (link.collection === "anime" ? "anime" : link.collection)
         },
-        card: { id: link.lampa_id, media_type: link.lampa_collection === "shows" ? "tv" : "movie" }
+        card: changeCard
       };
       const card = findLaterCard(target);
       if (!card) {
@@ -3645,7 +3661,8 @@
         if (collision) return { state: "collision" };
         delete state.links[linkKeyValue];
         saveState(state);
-        return { state: "already-absent" };
+        emitStatusChange(changeCard, null, target);
+        return { state: "already-absent", card: changeCard };
       }
       markLocalMutation("remove", card);
       mutationDepth += 1;
@@ -3661,6 +3678,7 @@
       const updated = getState();
       delete updated.links[linkKeyValue];
       saveState(updated);
+      emitStatusChange(card || changeCard, null, { ...target, card: card || changeCard });
       return { state: "removed", card };
     }
     async function getStatus(card) {
