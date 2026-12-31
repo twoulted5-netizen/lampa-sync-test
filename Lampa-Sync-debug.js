@@ -1,7 +1,7 @@
 /*
  * @name Lampa Sync Debug
  * @description Lampa client integration for Simkl AUTH V2, playback scrobbling and Watchlist synchronization.
- * @version 0.1.6-alpha.26
+ * @version 0.1.6-alpha.27
  */
 (() => {
   var __create = Object.create;
@@ -1817,7 +1817,7 @@
   // package.json
   var package_default = {
     name: "lampa-sync",
-    version: "0.1.6-alpha.26",
+    version: "0.1.6-alpha.27",
     private: true,
     description: "Modular Lampa client with provider adapters and synchronization modules",
     type: "module",
@@ -3869,6 +3869,7 @@
     let lastRequestAt = 0;
     let unsubscribe = null;
     let started = false;
+    let sessionSequence = 0;
     function setting(key, fallback) {
       return storage.get(key, fallback);
     }
@@ -3896,8 +3897,9 @@
     }
     function createSession(event) {
       var _a, _b, _c, _d, _e, _f, _g, _h;
+      sessionSequence += 1;
       currentSession = {
-        id: "p" + now().toString(36) + Math.random().toString(36).slice(2, 7),
+        id: "p" + now().toString(36) + sessionSequence.toString(36),
         startedAt: now(),
         playdata: event.playdata || event.data || null,
         activity: event.activity || null,
